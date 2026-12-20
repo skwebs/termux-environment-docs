@@ -265,3 +265,234 @@ Do not add --delete unless you explicitly want destination files absent from the
 - [SSHFS-Win official README and UNC syntax](https://github.com/winfsp/sshfs-win)
 - [WinFsp project](https://github.com/winfsp/winfsp)
 - [OpenSSH SFTP manual](https://man.openbsd.org/sftp)
+
+## 6. Access Windows files from Termux (Android → Windows)
+
+The earlier SSHFS section covers browsing Termux from Windows. To initiate a connection in the opposite direction, Windows must run its own OpenSSH **server**. Windows OpenSSH Client alone is not enough.
+
+This creates two independent SSH endpoints:
+
+| Device | SSH role | Typical port |
+|---|---|---:|
+| Android PHONE / TABLET | OpenSSH server in Termux | 8022 |
+| Windows 11 PC | OpenSSH Server service | 22 |
+
+You can initiate transfers from either side. The destination device must be running its SSH server.
+
+### 6.1 Install OpenSSH Server on Windows 11
+
+Open **PowerShell as Administrator** on Windows. First inspect the optional capability:
+
+~~~powershell
+Get-WindowsCapability -Online | Where-Object Name -like 'OpenSSH.Server*'
+~~~
+
+If the state is NotPresent, install it:
+
+~~~powershell
+Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
+~~~
+
+The command installs the Windows OpenSSH Server optional feature. It does not install a third-party SSH server.
+
+Start the service and configure it to start automatically:
+
+~~~powershell
+Start-Service sshd
+Set-Service -Name sshd -StartupType Automatic
+Get-Service sshd
+~~~
+
+Get-Service should show the service as Running. If installation or service startup fails, inspect the Windows OpenSSH event logs and optional-feature installation status before changing firewall rules.
+
+### 6.2 Allow SSH only on trusted networks
+
+Windows normally creates an inbound firewall rule named OpenSSH-Server-In-TCP during installation. Inspect it:
+
+~~~powershell
+Get-NetFirewallRule -Name OpenSSH-Server-In-TCP
+~~~
+
+For a home/local network, keep the rule enabled only for the **Private** profile and restrict its remote address scope to the local subnet where practical:
+
+~~~powershell
+Set-NetFirewallRule -Name OpenSSH-Server-In-TCP -Profile Private
+Set-NetFirewallRule -Name OpenSSH-Server-In-TCP -RemoteAddress LocalSubnet
+~~~
+
+These commands restrict the existing rule; they do not make SSH reachable from the public internet. Confirm that the Wi-Fi/Ethernet network is classified as Private only when it is trusted. Do not enable router port forwarding for this setup.
+
+If the firewall rule does not exist, inspect the OpenSSH installation and service first rather than creating multiple overlapping rules.
+
+### 6.3 Find the Windows PC address and account
+
+On Windows PowerShell:
+
+~~~powershell
+ipconfig
+whoami
+~~~
+
+Find the IPv4 address of the active Wi-Fi or Ethernet adapter. whoami prints the Windows account name in DOMAIN\user or COMPUTER\user form. Use the account name accepted by OpenSSH on this PC; do not assume it is the same as the Termux username.
+
+The PC's LAN address may change when DHCP leases renew. Create a DHCP reservation in the router if you need a stable address. Do not publish your actual LAN address or Windows username in public documentation.
+
+### 6.4 Test Windows SSH from Termux
+
+On PHONE or TABLET, make sure the OpenSSH client is installed:
+
+~~~fish
+pkg install openssh
+~~~
+
+Connect to the Windows PC:
+
+~~~fish
+ssh WINDOWS_USERNAME@WINDOWS_LAN_IP
+~~~
+
+Windows OpenSSH normally listens on TCP port 22, so no custom port is needed in this command. On first connection, verify the host-key fingerprint using a trusted method before accepting it. Then authenticate with the Windows account credentials or a configured SSH key.
+
+If login succeeds, you have a remote shell on Windows. Type exit to disconnect.
+
+### 6.5 Transfer files with SFTP from Termux to Windows
+
+Start an SFTP session from PHONE:
+
+~~~fish
+sftp WINDOWS_USERNAME@WINDOWS_LAN_IP
+~~~
+
+At the SFTP prompt, use:
+
+| Command | Purpose |
+|---|---|
+| pwd | Show current remote Windows directory |
+| lpwd | Show current local Termux directory |
+| ls | List remote Windows directory |
+| lls | List local Termux directory |
+| cd path | Change remote Windows directory |
+| lcd path | Change local Termux directory |
+| put file.txt | Upload from Termux to Windows |
+| get file.txt | Download from Windows to Termux |
+| put -r folder | Upload a directory |
+| get -r folder | Download a directory |
+| exit | Close SFTP |
+
+Start with pwd and ls to discover the remote starting directory exposed by Windows OpenSSH. Navigate with cd to a directory that the Windows account is allowed to access. Use lcd to select the local Termux source or destination directory.
+
+Example: upload a Termux file from the current local directory:
+
+~~~sftp
+lpwd
+put report.txt
+exit
+~~~
+
+Example: download a file from the current remote Windows directory:
+
+~~~sftp
+get document.pdf
+exit
+~~~
+
+For files in Termux shared Downloads, first select the local directory:
+
+~~~sftp
+lcd /data/data/com.termux/files/home/storage/downloads
+put report.pdf
+~~~
+
+The remote Windows account must have write permission to the selected destination. Do not assume that every Windows drive or protected directory is writable.
+
+### 6.6 Use SCP for one-off transfers
+
+From Termux, upload a file to the Windows account's remote starting directory:
+
+~~~fish
+scp ~/storage/downloads/report.pdf WINDOWS_USERNAME@WINDOWS_LAN_IP:
+~~~
+
+Download a file from the remote starting directory into the current Termux directory:
+
+~~~fish
+scp WINDOWS_USERNAME@WINDOWS_LAN_IP:document.pdf .
+~~~
+
+The colon after the host separates the remote path from the host name. A blank path after the colon means the remote account's default starting directory. For complex Windows paths, spaces, or drive-letter paths, use an interactive SFTP session and navigate with cd rather than guessing path syntax.
+
+### 6.7 Configure SSH key authentication (recommended)
+
+Generate a separate client key on the Android device that will connect to Windows:
+
+~~~fish
+ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_windows_pc
+~~~
+
+This creates a private key and a .pub public-key file. Keep the private key on Android. Transfer only the public key to the Windows account and configure it in the Windows OpenSSH authorized-keys location.
+
+For a standard Windows account, the per-user authorized-keys file is normally:
+
+~~~text
+C:\Users\WINDOWS_USERNAME\.ssh\authorized_keys
+~~~
+
+For a member of the local Administrators group, Windows OpenSSH may use the administrators' shared authorized-keys file instead:
+
+~~~text
+C:\ProgramData\ssh\administrators_authorized_keys
+~~~
+
+The active configuration is controlled by C:\ProgramData\ssh\sshd_config. Check its Match Group administrators section before choosing the authorized-keys location. Follow Microsoft's current OpenSSH documentation for the required Windows ACL permissions; Unix chmod commands do not apply to NTFS ACLs.
+
+After installing the public key, test key login from Termux in a new session:
+
+~~~fish
+ssh -i ~/.ssh/id_ed25519_windows_pc WINDOWS_USERNAME@WINDOWS_LAN_IP
+~~~
+
+Do not disable password authentication until key login is confirmed and you have a recovery path. Never copy the Android private key into Windows or publish either private key.
+
+### 6.8 Windows → Android and Android → Windows quick reference
+
+| Direction | Initiate from | Command |
+|---|---|---|
+| Windows → PHONE | Windows PowerShell | sftp -P 8022 TERMUX_USER@PHONE_IP |
+| PHONE → Windows | Termux Fish | sftp WINDOWS_USER@PC_IP |
+| Windows → TABLET | Windows PowerShell | sftp -P 8022 TABLET_USER@TABLET_IP |
+| TABLET → Windows | Termux Fish | sftp WINDOWS_USER@PC_IP |
+| PHONE → TABLET | Termux Fish | sftp -P 8022 TABLET_USER@TABLET_IP |
+
+The SFTP client always initiates the connection; the device named after the @ must be running its SSH server. For Windows-to-Android, use port 8022. For Android-to-Windows, use the Windows OpenSSH port (normally 22).
+
+### 6.9 Troubleshooting Android → Windows
+
+| Symptom | Check |
+|---|---|
+| Connection timed out | Windows PC awake, correct LAN IP, same trusted LAN, Private firewall profile, local subnet scope |
+| Connection refused | OpenSSH Server installed and sshd service running; confirm TCP port 22 |
+| Permission denied | Correct Windows account, password/key setup, authorized-keys location and NTFS ACLs |
+| SSH works but SFTP fails | Check Windows OpenSSH SFTP subsystem configuration and event logs |
+| Upload permission denied | Navigate to a directory writable by the Windows account; avoid protected system folders |
+| Works on one Wi-Fi but not another | Guest Wi-Fi or access-point/client isolation may block device-to-device traffic |
+
+Useful Windows checks (run in elevated PowerShell where required):
+
+~~~powershell
+Get-Service sshd
+Get-NetTCPConnection -State Listen -LocalPort 22
+Get-NetFirewallRule -Name OpenSSH-Server-In-TCP
+~~~
+
+These distinguish service, listening-socket, and firewall-rule problems. A successful service status alone does not prove that another device can reach the PC.
+
+## 7. Security model for two-way SSH
+
+- Each device has its own SSH host identity and its own client key pair. Do not reuse one private key across PHONE, TABLET and PC.
+- Install only public keys on destination accounts.
+- Verify host-key fingerprints on first connection and investigate unexpected changes.
+- Restrict Windows inbound SSH to trusted Private networks and the local subnet.
+- Do not expose port 22 or 8022 through router port forwarding.
+- Use a standard Windows account with access only to the folders needed for file exchange; avoid running routine file transfers as Administrator.
+- Keep private keys, .env files, tokens, passwords, and private backups out of shared folders and public archives.
+- SFTP/SSHFS provides encrypted transport, but it does not make a broadly shared directory safe. Review directory permissions and access before sharing.
