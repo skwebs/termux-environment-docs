@@ -6,7 +6,7 @@ This chapter is a practical setup path for a Windows 11 PC, an Android phone run
 
 | Device | SSH client | SSH server | Intended port |
 |---|---|---|---:|
-| Windows PC | Yes | Yes | 22 |
+| Windows PC | Yes | Optional (not part of the established T: mount) | 22 if enabled |
 | PHONE (Termux) | Yes | Yes | 8022 |
 | TABLET (Termux) | Yes | Yes | 8022 |
 
@@ -110,9 +110,9 @@ Open PowerShell and check for the OpenSSH client:
 Get-Command ssh, sftp
 ~~~
 
-If Windows must accept incoming connections, follow [Windows OpenSSH server setup](windows-ssh-server.md). Limit inbound firewall access to trusted networks.
+Windows OpenSSH Client is used to connect to Termux. Windows OpenSSH Server is optional and is needed only if PHONE or TABLET must initiate SSH/SFTP connections into Windows; it is not required for the established T: mount. If you need that optional reverse direction, follow [Windows OpenSSH server setup](windows-ssh-server.md) and limit inbound firewall access to trusted networks.
 
-Install WinFsp and SSHFS-Win only if you want Termux directories mounted as Windows drives. See [Windows integration](windows-integration.md).
+The established setup uses WinFsp + SSHFS-Win to mount PHONE's Termux HOME as T:. Follow [Windows integration](windows-integration.md) for the recorded settings, validation sequence and existing automation notes.
 
 ## 8. Configure SSH trust and test transfer
 

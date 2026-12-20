@@ -1,5 +1,7 @@
 # File sharing between Windows, PHONE and TABLET
 
+> **Important — actual setup:** The established and verified workflow is Windows 11 connecting to PHONE's Termux SSH server on port 8022, then mounting Termux HOME as T: using SSHFS-Win and WinFsp. Windows OpenSSH Server is a separate optional feature; do not install it just to use the existing T: drive. See [the exact Windows integration chapter](windows-integration.md).
+
 This chapter explains the practical file-transfer options. SSH/SFTP is the transport. SSHFS-Win makes a remote Termux directory appear as a Windows drive. Android shared storage passes files between Termux and Android apps.
 
 ## Choose the right method
@@ -266,9 +268,9 @@ Do not add --delete unless you explicitly want destination files absent from the
 - [WinFsp project](https://github.com/winfsp/winfsp)
 - [OpenSSH SFTP manual](https://man.openbsd.org/sftp)
 
-## 6. Access Windows files from Termux (Android → Windows)
+## 6. Optional: access Windows files from Termux (Android → Windows)
 
-The earlier SSHFS section covers browsing Termux from Windows. To initiate a connection in the opposite direction, Windows must run its own OpenSSH **server**. Windows OpenSSH Client alone is not enough.
+The earlier SSHFS section covers the established direction: Windows browsing Termux. To initiate a connection in the opposite direction, Windows must separately run its own OpenSSH **server**. This is optional and is not part of the verified T: drive setup. Windows OpenSSH Client alone is not enough.
 
 This creates two independent SSH endpoints:
 
