@@ -1,10 +1,12 @@
 site_name: Termux Environment Documentation
-site_description: Technical manual for Termux, Fish, Micro, SSH/SFTP and Windows integration.
+site_description: A practical, step-by-step manual for a Windows PC, Android Termux phone and tablet.
 site_url: https://skwebs.github.io/termux-environment-docs/
 repo_url: https://github.com/skwebs/termux-environment-docs
 repo_name: skwebs/termux-environment-docs
+
 docs_dir: docs
 site_dir: site
+
 theme:
   name: material
   features:
@@ -12,6 +14,7 @@ theme:
     - navigation.sections
     - navigation.expand
     - navigation.top
+    - navigation.path
     - search.suggest
     - search.highlight
     - content.code.copy
@@ -28,35 +31,44 @@ theme:
       toggle:
         icon: material/weather-sunny
         name: Switch to light mode
+
 plugins:
   - search
+
 markdown_extensions:
   - admonition
   - attr_list
   - md_in_html
   - tables
+  - toc:
+      permalink: true
   - pymdownx.details
   - pymdownx.inlinehilite
   - pymdownx.highlight:
       anchor_linenums: true
   - pymdownx.superfences
+
 nav:
   - Home: index.md
-  - Fundamentals:
+  - Start here:
+      - Getting started: getting-started.md
       - Architecture: architecture.md
+  - Termux:
       - Filesystem: termux-filesystem.md
       - PHONE environment: phone-environment.md
-  - Terminal tools:
       - Fish shell: fish-shell.md
       - Micro editor: micro-editor.md
       - Packages: packages.md
-  - Connectivity:
+  - Network and sharing:
+      - Three-device network: network-design.md
       - SSH and SFTP: ssh-sftp.md
-      - Network design: network-design.md
-      - Windows integration: windows-integration.md
-  - Data protection:
+      - SSH keys and trust: ssh-keys.md
+      - File sharing: file-sharing.md
+      - Windows SSH server: windows-ssh-server.md
+      - Windows SSHFS integration: windows-integration.md
+  - Backup and security:
       - Backup and restore: backup-restore.md
-      - Security: security.md
+      - Security guidelines: security.md
   - Reference:
       - Maintenance: maintenance.md
       - Known limitations: known-limitations.md
