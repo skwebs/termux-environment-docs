@@ -1,0 +1,76 @@
+site_name: Termux Environment Documentation
+site_description: A practical, step-by-step manual for a Windows PC, Android Termux phone and tablet.
+site_url: https://skwebs.github.io/termux-environment-docs/
+repo_url: https://github.com/skwebs/termux-environment-docs
+repo_name: skwebs/termux-environment-docs
+
+docs_dir: docs
+site_dir: site-zensical
+
+theme:
+  name: material
+  variant: classic
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.expand
+    - navigation.top
+    - navigation.path
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.code.annotate
+  palette:
+    - scheme: default
+      primary: indigo
+      accent: cyan
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - scheme: slate
+      primary: indigo
+      accent: cyan
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.inlinehilite
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.superfences
+
+nav:
+  - Home: index.md
+  - Start here:
+      - Getting started: getting-started.md
+      - Architecture: architecture.md
+  - Termux:
+      - Filesystem: termux-filesystem.md
+      - PHONE environment: phone-environment.md
+      - Fish shell: fish-shell.md
+      - Micro editor: micro-editor.md
+      - Packages: packages.md
+  - Network and sharing:
+      - Three-device network: network-design.md
+      - SSH and SFTP: ssh-sftp.md
+      - SSH keys and trust: ssh-keys.md
+      - Bidirectional SSH file access: file-sharing.md
+      - Windows SSH server: windows-ssh-server.md
+      - Windows SSHFS integration: windows-integration.md
+  - Backup and security:
+      - Backup and restore: backup-restore.md
+      - Security guidelines: security.md
+  - Reference:
+      - Maintenance: maintenance.md
+      - Known limitations: known-limitations.md
