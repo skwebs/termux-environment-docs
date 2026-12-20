@@ -64,7 +64,7 @@ nav:
       - Three-device network: network-design.md
       - SSH and SFTP: ssh-sftp.md
       - SSH keys and trust: ssh-keys.md
-      - File sharing: file-sharing.md
+      - Bidirectional SSH file access: file-sharing.md
       - Windows SSH server: windows-ssh-server.md
       - Windows SSHFS integration: windows-integration.md
   - Backup and security:
