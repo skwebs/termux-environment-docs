@@ -1,108 +1,105 @@
-# Windows 11 integration: the established Termux T: drive
+# Windows 11 integration: mount Termux with SSHFS-Win
 
-This chapter documents the actual Windows 11 ↔ Termux workflow established across the earlier setup sessions. It is not a generic OpenSSH Server installation guide.
+This guide explains how to access an Android device's Termux HOME directory from Windows 11 using **WinFsp**, **SSHFS-Win** and the OpenSSH server built into Termux. It also explains how to automate the mount safely.
 
-## 1. The real connection architecture
+The examples use a Windows drive letter of `T:` and the common Termux SSH port `8022`. Change these values if they conflict with an existing drive or your SSH configuration.
 
-The normal file-browsing direction is **Windows 11 PC → Android PHONE (Termux)**. Windows runs the SSHFS-Win client and mounts the phone's Termux HOME as drive `T:`. Termux runs the SSH server on port `8022`.
+## 1. How the connection works
+
+The connection direction is **Windows 11 → Android Termux**. Windows initiates the connection; Termux is the SSH server.
 
 ```text
-Windows 11 PC
-  File Explorer / PowerShell / VS Code
+Windows 11
+  File Explorer / PowerShell / code editor
               |
               | T:              v
-  SSHFS-Win (sshfs-win.exe, svc mode)
+  SSHFS-Win
               |
               v
   WinFsp filesystem layer
               |
-              | SSH over the local Wi-Fi network
-              | TCP port 8022
+              | SSH over trusted local network
+              | TCP port 8022 (common Termux port)
               v
-  Android PHONE — Termux sshd
+  Android device — Termux sshd
               |
               v
-  /data/data/com.termux/files/home
-  (Termux HOME)
+  Termux HOME directory
 ```
 
-The T: drive is a network filesystem mount, not a local disk or Android shared-storage shortcut. Windows applications can browse the mounted Termux HOME while the phone, Termux SSH server and network connection remain available.
+The mapped drive is a remote filesystem, not a local disk. The Android device, Termux SSH server and network connection must remain available while Windows uses the drive.
 
-## 2. Confirmed Windows and Android settings
+## 2. Requirements
 
-The following values are based on the user's earlier successful tests and later configuration snapshots. They are not universal defaults.
+- Windows 11.
+- Termux installed on Android.
+- OpenSSH installed in Termux.
+- WinFsp installed on Windows.
+- SSHFS-Win installed on Windows.
+- Both devices connected to a trusted network that permits device-to-device traffic.
+- The Termux username and current Android device LAN address.
+- An SSH authentication method configured and tested.
 
-| Setting | Observed setup |
-|---|---|
-| Windows | Windows 11 |
-| PowerShell | PowerShell 7.7.1 observed in December 2026; earlier setup used 7.6.6 |
-| SSHFS-Win executable | `C:\Program Files\SSHFS-Win\bin\sshfs-win.exe` |
-| Filesystem provider | WinFsp |
-| Drive letter | `T:` |
-| Remote directory | Termux HOME |
-| Termux SSH port | `8022` |
-| Termux username | Device-generated username; keep private in public docs |
-| SSHFS-Win mode/prefix | `svc` with `\\sshfs.k\` |
-| Automation | PowerShell scripts plus a Windows Scheduled Task at logon |
-| Fish behavior | Starts `sshd` when an interactive Fish session opens, if it is not already running |
+Use a DHCP reservation in the router if you want the Android device's LAN address to remain stable. A reservation is preferable to assuming that a device will always receive the same address.
 
-### LAN address history — do not hardcode an old address
+## 3. Install WinFsp and SSHFS-Win
 
-The phone's Wi-Fi address was observed as `192.168.1.7` during the initial October setup, then `192.168.1.5` during a later successful port test. This proves the address changed. Treat both as historical examples only; obtain the phone's current Wi-Fi address before connecting.
+Install WinFsp and SSHFS-Win using their official releases:
 
-The confirmed later test was:
+- [WinFsp releases](https://github.com/winfsp/winfsp/releases)
+- [SSHFS-Win releases](https://github.com/winfsp/sshfs-win/releases)
 
-```powershell
-Test-NetConnection 192.168.1.5 -Port 8022
-```
+Follow the installers' instructions and restart File Explorer or sign out and back in if the SSHFS network provider is not immediately available.
 
-The result was `TcpTestSucceeded : True`. Earlier, the same test succeeded against `192.168.1.7:8022`.
-
-Do not publish a current private IP, Termux username, Wi-Fi name, MAC address, private key or password in a public manual. The public examples below use placeholders.
-
-## 3. Installations used on Windows
-
-The setup uses:
-
-- **WinFsp** — provides the Windows filesystem interface used by SSHFS-Win.
-- **SSHFS-Win** — provides the SSH filesystem mount and Windows network provider.
-
-The observed SSHFS-Win executable path is:
+A common SSHFS-Win installation path is:
 
 ```text
 C:\Program Files\SSHFS-Win\bin\sshfs-win.exe
 ```
 
-Check that the executable exists in PowerShell:
+Check whether the executable exists:
 
 ```powershell
 Test-Path 'C:\Program Files\SSHFS-Win\bin\sshfs-win.exe'
 ```
 
-A result of `True` confirms that file exists at that path. If it returns `False`, inspect the installed SSHFS-Win location rather than assuming the path.
+If the result is `False`, locate the installed executable and use that path in later commands. Installation paths can differ by version or installation choice.
 
-Do not reinstall working components just because a newer version exists. First inspect the installed versions and confirm the mount works.
+## 4. Prepare the Termux SSH server
 
-## 4. Termux-side SSH server
+On Android, open Termux and install OpenSSH if necessary:
 
-On PHONE, Termux OpenSSH listens on port `8022` in the established setup.
+```fish
+pkg install openssh
+```
 
-Check the process:
+Check whether the SSH server is running:
 
 ```fish
 pgrep -a sshd
 ```
 
-Start it manually if it is not running:
+If it is not running, start it:
 
 ```fish
 sshd
 ```
 
-The active PHONE Fish configuration also contains this interactive-startup block:
+Termux commonly uses TCP port `8022`. Confirm the configured port on the Android device rather than assuming it.
+
+Find the Termux username:
 
 ```fish
-# SSH SERVER AUTO-START
+whoami
+```
+
+Find the Android device's current Wi-Fi IPv4 address in Android network settings or the router's connected-device list. Do not use a historical IP address from an old connection attempt.
+
+### Optional: start sshd when Fish opens
+
+If Fish is the interactive shell, this block starts the SSH server when an interactive Fish session opens, provided it is not already running:
+
+```fish
 if status is-interactive
     if not pgrep -x sshd >/dev/null 2>&1
         sshd
@@ -110,168 +107,172 @@ if status is-interactive
 end
 ```
 
-This means opening an interactive Fish session starts `sshd` if no process with the exact name is found. It is **not Android boot startup** and does not guarantee Android will keep Termux alive indefinitely. Android battery/background restrictions can suspend or stop the process.
+Add it to `~/.config/fish/config.fish` only if this startup behaviour is wanted. It is not Android boot startup. Android battery management can still suspend or stop Termux.
 
-To verify the TCP port from Windows, use the current phone address:
+## 5. Test network access before mounting
+
+On Windows, open PowerShell and test the Android device's current LAN address:
 
 ```powershell
-Test-NetConnection PHONE_LAN_IP -Port 8022
+Test-NetConnection ANDROID_LAN_IP -Port 8022
 ```
 
-A successful result should show `TcpTestSucceeded : True`. This tests TCP reachability, not SSH authentication.
+Replace `ANDROID_LAN_IP` with the Android device's actual address. A successful test should report:
 
-## 5. The working SSHFS-Win command
+```text
+TcpTestSucceeded : True
+```
 
-The successful command pattern recorded during setup was:
+This confirms TCP reachability only. It does not verify SSH credentials or permissions.
+
+Next, test SSH authentication:
 
 ```powershell
-& 'C:\Program Files\SSHFS-Win\bin\sshfs-win.exe' svc '\\sshfs.k\TERMUX_USERNAME@PHONE_LAN_IP!8022' T:
+ssh -p 8022 TERMUX_USERNAME@ANDROID_LAN_IP
+```
+
+Replace both placeholders. Verify the SSH host-key fingerprint when connecting for the first time. Resolve network, host-key and authentication errors before troubleshooting SSHFS.
+
+## 6. Mount Termux HOME as a Windows drive
+
+SSHFS-Win supports several connection prefixes and authentication modes. The following example uses the `sshfs.k` key-based mode and the common Termux port 8022.
+
+Open PowerShell:
+
+```powershell
+& 'C:\Program Files\SSHFS-Win\bin\sshfs-win.exe' svc '\\sshfs.k\TERMUX_USERNAME@ANDROID_LAN_IP!8022' T:
 ```
 
 Replace:
 
-- `TERMUX_USERNAME` with the output of `whoami` in the PHONE's Termux.
-- `PHONE_LAN_IP` with the phone's current Wi-Fi IPv4 address.
-- Keep `!8022` because the Termux SSH service uses port 8022.
-- Keep `T:` because this is the established drive letter.
+- `TERMUX_USERNAME` with the username returned by `whoami` in Termux.
+- `ANDROID_LAN_IP` with the Android device's current LAN address.
+- `T:` with an unused Windows drive letter if T: is already assigned.
 
-The actual historical command used the SSHFS-Win `svc` mode and the `sshfs.k` prefix. Do not casually replace it with a different UNC prefix: SSHFS-Win prefixes select different authentication and path behaviours. The command was successfully tested with the observed Termux account and phone address at that time.
+The command uses SSHFS-Win's `svc` mode and `sshfs.k` prefix. The key mode expects the relevant Windows-side SSH key configuration to be in place. Follow the SSHFS-Win documentation for its key lookup and service-account requirements; do not assume every key or passphrase arrangement works with every prefix.
 
-The `sshfs.k` key mode uses SSHFS-Win's documented key-based connection behaviour. Ensure the Windows-side key expected by that mode is correctly installed and readable by the Windows account running the mount. Do not put a private key in the repository or copy it into public documentation.
+If the SSHFS-Win executable is installed elsewhere, replace the executable path.
 
-## 6. Validate the connection in layers
+### Alternative: use File Explorer's Map Network Drive
 
-Run these checks in order. This avoids trying to debug a drive mount when the phone's SSH service is not reachable.
+1. Open File Explorer and select **This PC**.
+2. Choose **Map network drive**.
+3. Select an unused drive letter.
+4. Enter the SSHFS-Win UNC path:
 
-### Check 1 — PHONE SSH server
-
-In Termux:
-
-```fish
-pgrep -a sshd
+```text
+\\sshfs\TERMUX_USERNAME@ANDROID_LAN_IP!8022
 ```
 
-If no server process is present, open Termux and run `sshd`. The configured interactive Fish startup should normally start it when Fish opens.
+5. Complete the wizard and provide the required SSH credentials.
 
-### Check 2 — Windows network reachability
+The exact wizard placement can vary by Windows 11 build. If the mapping method does not work, first test the SSHFS-Win command directly in PowerShell to isolate the issue.
 
-In PowerShell, replace the placeholder with the phone's current Wi-Fi address:
-
-```powershell
-Test-NetConnection PHONE_LAN_IP -Port 8022
-```
-
-Expected: `TcpTestSucceeded : True`.
-
-If false, check that the phone is awake, both devices are on the same trusted Wi-Fi, the IP is current, and the SSH server is running. Guest Wi-Fi or access-point/client isolation can block device-to-device traffic.
-
-### Check 3 — SSH authentication
-
-Test a normal SSH connection before running SSHFS:
-
-```powershell
-ssh -p 8022 TERMUX_USERNAME@PHONE_LAN_IP
-```
-
-Use the same Termux username and current phone address. Resolve host-key or authentication errors before troubleshooting the mount.
-
-### Check 4 — SSHFS-Win mount
-
-Run the SSHFS-Win command from section 5. Then inspect:
+### Verify the mapped drive
 
 ```powershell
 Get-PSDrive T -ErrorAction SilentlyContinue
 Test-Path 'T:\'
 ```
 
-Open File Explorer and select This PC. The mounted Termux HOME should appear as `T:`.
+Open File Explorer → This PC. The remote Termux HOME should appear under the selected drive letter.
 
-### Check 5 — Disconnect only when safe
+## 7. Mount only a project directory (optional)
 
-After closing files and editors using the remote drive and waiting for transfers to finish:
+Mounting the complete Termux HOME is convenient but exposes more files to Windows applications. If only project files are needed, mount a narrower directory instead.
+
+For example, with a `projects` directory under Termux HOME:
+
+```text
+\\sshfs\TERMUX_USERNAME@ANDROID_LAN_IP!8022\projects
+```
+
+Use the SSHFS-Win path syntax documented for the installed version. Do not mount sensitive locations such as `~/.ssh`, credential stores or private backup directories for routine work.
+
+## 8. Unmount safely
+
+Close files and editors using the remote drive and wait for transfers to finish. Then disconnect the mapping:
 
 ```powershell
 net use T: /delete
 ```
 
-This removes the Windows mapping. It does not delete files in Termux. If the mount was created by a running SSHFS-Win process rather than the Windows network mapping layer, inspect that process and use its documented unmount method instead of killing unrelated SSH processes.
+Replace T: if another drive letter was selected. Disconnecting the mapping does not delete remote files.
 
-## 7. Existing PowerShell automation
+If the mount was created as a standalone SSHFS-Win process rather than a Windows network mapping, use the unmount procedure documented by that SSHFS-Win version. Do not terminate unrelated SSH processes.
 
-The established Windows workflow uses two PowerShell scripts:
+## 9. Automate mounting at Windows logon
 
-| Script | Role |
-|---|---|
-| `Mount-Termux.ps1` | Mounts Termux HOME as `T:` |
-| `Open-Termux-Home.ps1` | Opens the mounted Termux HOME in File Explorer |
+A PowerShell script and Windows Task Scheduler can mount the Android directory automatically. Automation should be added only after a manual mount works reliably.
 
-A Windows Scheduled Task is configured to attempt the mount at Windows logon. A desktop shortcut is used to open Termux HOME through the PowerShell workflow.
+A robust mount script should:
 
-The automation is expected to check whether a mount already exists, wait for the phone/SSH endpoint to become reachable, and then mount. The exact current script files and Task Scheduler XML were not included in the Termux portable archive, so this manual does not invent their full contents or claim that a newly written script is identical to the user's working copy.
+1. Check whether the selected drive letter is already mounted.
+2. Confirm that the Android device is reachable on the configured SSH port.
+3. Retry for a bounded period if the phone/tablet is asleep or Termux has not started.
+4. Distinguish network failure from authentication or path errors.
+5. Start no more than one mount process.
+6. Wait until the drive is actually accessible before reporting success.
+7. Log useful diagnostic information without recording passwords, private keys or tokens.
+8. Return a meaningful exit code for Task Scheduler and shortcut callers.
 
-Before editing either script, make a copy of the current Windows files. Keep the two scripts' connection settings consistent:
+A Scheduled Task can run at user logon, but it cannot guarantee that Android is awake or that Termux's SSH server is already running. A bounded retry loop and a clear timeout message are preferable to launching duplicate mount processes.
 
-- Drive: `T:`
-- SSH port: `8022`
-- SSHFS-Win executable: `C:\Program Files\SSHFS-Win\bin\sshfs-win.exe`
-- SSHFS-Win mode: `svc`
-- SSHFS prefix: `\\sshfs.k\`
-- Remote path: Termux HOME
-- Username and phone IP: obtain current values; do not assume historical values are still valid.
-
-## 8. First-click / second-click issue
-
-A previously reported behaviour was that the first click on the desktop shortcut did not open the drive, but a second click after waiting did. The likely area to inspect is the ordering and readiness checks between the shortcut, PowerShell script, SSHFS-Win mount and File Explorer.
-
-The intended workflow should:
-
-1. Check whether `T:` is already mounted.
-2. Test reachability of the phone on TCP port 8022.
-3. Wait/retry for a bounded period if the phone is not ready.
-4. Start one mount process only; avoid overlapping mounts.
-5. Wait until `T:\` is actually accessible.
-6. Open File Explorer only after the mount is ready.
-7. Show a clear message if the SSH server is unavailable.
-
-The requested unavailable-server message is:
+Example user-facing message when the Android SSH server is confirmed unavailable:
 
 ```text
 Termux SSH Server is not running, open Termux and run sshd
 ```
 
-Do not show this message for every failure. A wrong username/key, changed IP, occupied drive letter, missing executable or WinFsp error is a different fault and needs its own diagnostic.
+Use this message only for a confirmed server-unavailable condition. A wrong key, wrong username, changed IP, occupied drive letter, missing executable or WinFsp error should have a different diagnostic.
 
-## 9. Network and security boundaries
+### Suggested script separation
 
-- Use the trusted local Wi-Fi network for this LAN-only workflow.
-- Do not configure router port forwarding for Termux port 8022.
-- The phone's IP is not permanently fixed; the recorded address changed from `192.168.1.7` to `192.168.1.5`. Use the current address or a router DHCP reservation after verifying the router configuration.
-- Keep the Android-generated Termux username unchanged. It is supplied by the Termux installation and can change if Termux is uninstalled/reinstalled.
-- Keep private SSH keys on the device that owns them. Only public keys may be copied to a destination.
-- Do not mount `~/.ssh`, `.env` files, tokens, private backups or credential stores for routine work.
-- The established T: drive exposes the whole Termux HOME. This is the user's existing workflow; do not silently narrow it to `~/projects` without reviewing the scripts and the user's actual needs.
-- Avoid editing the same project simultaneously from multiple devices through the network mount.
-- Back up the current scripts and important Termux data before changing SSHFS-Win, WinFsp, drive mappings or Task Scheduler.
+For maintainability, use separate responsibilities:
 
-## 10. Android → Windows is a separate, currently unverified direction
+| Script | Responsibility |
+|---|---|
+| `Mount-Termux.ps1` | Check connectivity and mount the remote directory |
+| `Open-Termux-Home.ps1` | Ensure the mount is ready, then open it in File Explorer |
 
-The verified setup described above is Windows acting as SSH client/SSHFS mount client and Termux PHONE acting as SSH server. This does **not** prove that Windows OpenSSH Server is installed or enabled.
+These are example filenames; use names that fit your own environment. Store scripts in a controlled local directory, restrict write access, and do not embed passwords or private keys in them.
 
-For Termux to initiate an SSH/SFTP connection into Windows, Windows must separately run an SSH server and allow inbound connections on a trusted network. Do not install or enable that server merely to reproduce the existing T: mount; it is not required for Windows-to-Termux access. Treat Android-to-Windows SFTP as a separate optional configuration and verify the Windows server before documenting it as part of the active setup.
+## 10. Troubleshooting
 
-## 11. What must be inspected on Windows to reproduce automation exactly
+| Symptom | Checks |
+|---|---|
+| Connection timed out | Android awake, correct current IP, same trusted network, no guest/client isolation |
+| Connection refused | Termux `sshd` running and listening on the expected port |
+| Permission denied | Correct Termux username, host-key trust and client key configuration |
+| SSH works but mount fails | SSHFS-Win prefix, key mode, executable path, WinFsp installation and drive-letter conflict |
+| Drive appears but cannot open | Wait for mount readiness; inspect SSHFS process and WinFsp errors |
+| First click fails, second click works | Check task timing, duplicate mount processes, retry logic and whether Explorer opens before the drive is ready |
+| Drive disappears after idle | Android battery/background restrictions, Wi-Fi sleep and SSHFS connection settings |
 
-To document the user's automation line-for-line, inspect the existing files on the Windows PC:
+Useful checks:
 
-- The complete contents of `Mount-Termux.ps1`.
-- The complete contents of `Open-Termux-Home.ps1`.
-- The Scheduled Task name, trigger, action, arguments, working directory, run-as identity and settings.
-- The desktop shortcut target and arguments.
-- The current SSH config and key filename, without sharing private key contents.
+```powershell
+Test-NetConnection ANDROID_LAN_IP -Port 8022
+Get-PSDrive T -ErrorAction SilentlyContinue
+Test-Path 'T:\'
+Get-Process sshfs-win -ErrorAction SilentlyContinue
+```
 
-Redact usernames, IPs, local profile paths if desired, key material and any credentials before sharing. Never upload private keys or passwords.
+Run only the checks relevant to the symptom. A successful TCP test does not prove that SSH authentication or the filesystem mount will succeed.
 
-## References
+## 11. Security and reliability
+
+- Use a trusted private network. Do not expose Termux SSH to the public internet with router port forwarding.
+- Keep private keys on the device that owns them; copy only public keys to destinations.
+- Verify host-key fingerprints and investigate unexpected changes.
+- Restrict access to PowerShell scripts and SSH configuration files.
+- Never put passwords, tokens or private keys in scripts, logs, shared folders or public repositories.
+- Avoid mounting sensitive configuration and credential directories.
+- Keep backups before changing SSHFS-Win, WinFsp, drive mappings or Scheduled Tasks.
+- Avoid simultaneous edits to the same file from multiple devices.
+- Treat the mapped drive as remote storage; network loss can interrupt writes.
+
+## 12. References
 
 - [SSHFS-Win official README and UNC syntax](https://github.com/winfsp/sshfs-win)
 - [WinFsp project](https://github.com/winfsp/winfsp)
