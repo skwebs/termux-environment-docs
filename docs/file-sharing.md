@@ -1,6 +1,6 @@
 # File sharing between Windows, PHONE and TABLET
 
-This chapter explains the practical file-transfer options. SSH/SFTP is the transport. SSHFS-Win makes a remote Termux directory appear as a Windows drive. Android shared storage is useful for passing files between Termux and Android apps.
+This chapter explains the practical file-transfer options. SSH/SFTP is the transport. SSHFS-Win makes a remote Termux directory appear as a Windows drive. Android shared storage passes files between Termux and Android apps.
 
 ## Choose the right method
 
@@ -68,7 +68,7 @@ At the SFTP prompt:
 | lls | List local files |
 | cd path | Change remote directory |
 | lcd path | Change local directory |
-| get file | Download remote file to the PC |
+| get file | Download remote file to PC |
 | put file | Upload local file to remote Termux |
 | get -r folder | Download a directory recursively |
 | put -r folder | Upload a directory recursively |
@@ -121,62 +121,109 @@ SCP uses uppercase -P for the port. Confirm the remote destination directory exi
 
 ## 3. Browse Termux as a Windows drive with SSHFS-Win
 
-SSHFS-Win uses WinFsp to expose a remote SSH filesystem to Windows. Install WinFsp first, then SSHFS-Win. See the official links in References.
+SSHFS-Win uses WinFsp to expose a remote SSH filesystem to Windows.
+
+### Install the software
+
+Open PowerShell and install SSHFS-Win with WinGet:
+
+~~~powershell
+winget install SSHFS-Win.SSHFS-Win
+~~~
+
+The package installs SSHFS-Win and its required WinFsp dependency on supported Windows systems. If WinGet is unavailable or installation fails, use the official [WinFsp releases](https://github.com/winfsp/winfsp/releases) and [SSHFS-Win releases](https://github.com/winfsp/sshfs-win/releases) and follow their installation instructions.
+
+After installation, close and reopen File Explorer or sign out/in if the network provider is not immediately available.
+
+### Before mapping
+
+On PHONE, open Termux and check:
+
+~~~fish
+pgrep -a sshd
+~~~
+
+If the server is not running, start it:
+
+~~~fish
+sshd
+~~~
+
+Confirm the phone is awake and both devices are on the same trusted Wi-Fi. Verify that Windows can reach the phone's address and port.
 
 ### Map PHONE HOME using File Explorer
 
-1. Confirm PHONE is awake and Termux is open.
-2. Confirm sshd is running on PHONE.
-3. On Windows, open File Explorer → This PC → Map network drive.
-4. Choose an unused drive letter. Do not choose a letter already used by an existing mount.
+1. Open File Explorer.
+2. Select This PC.
+3. Select the three-dot menu, then Map network drive (the exact menu position varies by Windows version).
+4. Choose a free drive letter. Use a temporary unused letter for the first test if another script already manages your normal drive.
 5. Enter this UNC path, replacing the placeholders:
 
 ~~~text
 \\sshfs\TERMUX_USERNAME@PHONE_LAN_IP!8022
 ~~~
 
-6. Finish the wizard and complete the SSH authentication prompt.
-7. The remote Termux home directory should appear as the mapped drive.
+6. Finish the wizard.
+7. Enter the remote SSH credentials when prompted.
+8. The Termux home directory should appear as a mapped drive.
 
-The !8022 suffix selects the non-default SSH port. The remote username is the Termux username on PHONE.
+The UNC structure is:
+
+~~~text
+\\sshfs\REMOTE_USER@HOST!PORT\REMOTE_PATH
+~~~
+
+- REMOTE_USER is the Termux username on the destination.
+- HOST is the destination LAN address or resolvable hostname.
+- PORT is optional; use !8022 for the typical Termux SSH port.
+- REMOTE_PATH is optional and is relative to the remote user's home directory when using the sshfs prefix.
 
 ### Map using PowerShell
 
-Run in a normal PowerShell session after WinFsp and SSHFS-Win are installed:
+Run in a normal PowerShell session after installing SSHFS-Win:
 
 ~~~powershell
-net use T: \\sshfs\TERMUX_USERNAME@PHONE_LAN_IP!8022
+net use X: \\sshfs\TERMUX_USERNAME@PHONE_LAN_IP!8022
 ~~~
 
-This maps the remote SSH home directory as drive T:. Use another unused drive letter if T: is occupied. Do not run this alongside an existing script that already owns T:.
+This maps the remote home directory as X:. Replace X: with an unused drive letter. Do not overwrite a drive letter used by an existing mount script or scheduled task.
 
-Inspect mapped network drives:
+Inspect mapped drives:
 
 ~~~powershell
 net use
 ~~~
 
-Disconnect the mapping:
+Disconnect the test mapping:
 
 ~~~powershell
-net use T: /delete
+net use X: /delete
 ~~~
 
-Disconnecting the drive removes the Windows mapping; it does not delete remote files. Do not disconnect during an active copy or editor operation.
+Disconnecting removes the Windows mapping; it does not delete remote files. Wait for file transfers and editors to finish before disconnecting.
 
-### Mount a narrower directory
+### Mount only a projects directory
 
-For routine development, consider mounting only a working directory rather than the entire Termux HOME. SSHFS-Win supports a remote path suffix. For example, if a projects directory exists under Termux HOME:
+If ~/projects exists on PHONE, map only that directory:
 
 ~~~text
 \\sshfs\TERMUX_USERNAME@PHONE_LAN_IP!8022\projects
 ~~~
 
-This reduces accidental exposure of private configuration directories such as .ssh. Confirm the remote path exists before mapping it.
+With the sshfs prefix, the path is relative to the remote user's home directory. This is safer for routine work than exposing the whole HOME directory. Do not mount ~/.ssh or other sensitive directories for everyday access.
 
-### Authentication note
+### Authentication and key limitations
 
-SSHFS-Win supports several UNC prefixes and key-handling modes. Do not switch prefixes blindly. First make a normal SSH connection from Windows using the same account and verify which key is being offered. See the SSHFS-Win documentation for the precise behaviour of sshfs, sshfs.k and related prefixes.
+SSHFS-Win has multiple UNC prefixes:
+
+- sshfs maps the remote user's home-relative path.
+- sshfs.r maps a path relative to the remote filesystem root.
+- sshfs.k uses the Windows user's default %USERPROFILE%/.ssh/id_rsa key.
+- sshfs.kr combines root-relative paths with that key mode.
+
+The documented sshfs.k and sshfs.kr modes have limitations: the default key is id_rsa and passphrase-protected keys are not supported by that mode. To use another key, SSHFS-Win documents defining a host alias and IdentityFile in the Windows SSH config; follow its current README carefully. Do not assume that every Windows OpenSSH key configuration automatically works with every SSHFS-Win prefix.
+
+First test ordinary SSH from PowerShell using the same destination account. Resolve SSH authentication before troubleshooting drive mapping.
 
 ## 4. Synchronise project folders with rsync
 
@@ -190,7 +237,7 @@ rsync -av --progress -e "ssh -p 8022" ~/projects/ TABLET_TERMUX_USERNAME@TABLET_
 
 This copies the contents of PHONE's ~/projects/ into TABLET's ~/projects/. The trailing slash means copy the contents of the source directory. The command does not delete destination-only files because --delete is not used.
 
-Do not add --delete unless you explicitly want destination files that are absent from the source to be removed.
+Do not add --delete unless you explicitly want destination files absent from the source to be removed.
 
 ## 5. File-sharing safety rules
 
@@ -210,8 +257,8 @@ Do not add --delete unless you explicitly want destination files that are absent
 | Connection refused | Server/port | Start sshd, confirm port 8022 |
 | Permission denied | Authentication | Username, public key, authorized_keys, file permissions |
 | SFTP login works but folder is empty | Remote path | Run pwd and ls -la; check target directory |
-| Drive mapping fails but SSH works | SSHFS/WinFsp | UNC syntax, port suffix, drive-letter conflict, WinFsp |
-| Drive disappears after idle | Background/network | Android battery management, Wi-Fi sleep, SSHFS keepalive |
+| Drive mapping fails but SSH works | SSHFS/WinFsp | UNC syntax, port suffix, drive-letter conflict, WinFsp network provider |
+| Drive disappears after idle | Background/network | Android battery management, Wi-Fi sleep, SSHFS keepalive settings |
 
 ## References
 
